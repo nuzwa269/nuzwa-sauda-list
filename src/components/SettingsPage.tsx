@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Lang, MonthList } from '../lib/types';
+import type { AppData, Lang } from '../lib/types';
 import type { Strings } from '../lib/i18n';
 import type { Store } from '../lib/store';
 import { backupFileName, makeBackup, parseBackup } from '../lib/backup';
@@ -7,15 +7,20 @@ import { isIos, isStandalone, useInstallPrompt } from '../lib/useInstall';
 import { ConfirmDialog } from './ui';
 import { LangSwitch } from './LangSwitch';
 
+function countItems({ lists, months }: AppData): number {
+  const inLists = lists.reduce((n, l) => n + (l.type === 'simple' ? l.items.length : 0), 0);
+  return months.reduce((n, m) => n + m.items.length, inLists);
+}
+
 export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Strings; lang: Lang; notify: (t: string) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<MonthList[] | null>(null);
+  const [pending, setPending] = useState<AppData | null>(null);
   const { available, install } = useInstallPrompt();
   const standalone = isStandalone();
   const ios = isIos();
 
   const exportBackup = () => {
-    const blob = new Blob([JSON.stringify(makeBackup(store.months), null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(makeBackup(store), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -39,7 +44,7 @@ export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Stri
       notify(s.backupInvalid);
       return;
     }
-    setPending(res.months);
+    setPending(res.data);
   };
 
   const androidSteps = (
@@ -119,16 +124,16 @@ export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Stri
       {pending && (
         <ConfirmDialog
           title={s.backupImport}
-          body={s.restoreConfirm(pending.length, pending.reduce((a, m) => a + m.items.length, 0))}
+          body={s.restoreConfirm(pending.lists.length, countItems(pending))}
           confirmText={s.restore}
           cancelText={s.cancel}
           danger
           onCancel={() => setPending(null)}
           onConfirm={async () => {
-            const months = pending;
+            const data = pending;
             setPending(null);
             try {
-              await store.replaceAll(months);
+              await store.replaceAll(data);
               notify(s.restored);
             } catch {
               notify(s.storageError);

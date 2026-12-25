@@ -33,8 +33,9 @@ test('quantity, price and estimate examples', async ({ page }) => {
   await expect(row(page, 'صابن').getByTestId('to-buy')).toContainText('0');
   await expect(page.getByTestId('estimate-value')).toContainText('480.00');
 
-  // marking bought does not change the estimate
-  await row(page, 'دال').locator('input[type=checkbox]').check({ force: true });
+  // marking bought does not change the estimate (a real tap: scrolls the row clear of the bottom bar)
+  await row(page, 'دال').locator('.tick').click();
+  await expect(row(page, 'دال').locator('input[type=checkbox]')).toBeChecked();
   await expect(page.getByTestId('estimate-value')).toContainText('480.00');
   await page.getByTestId('view-bought').click();
   await expect(row(page, 'دال')).toHaveCount(1);
@@ -118,7 +119,7 @@ test('new month copy keeps the old list unchanged; existing list is never overwr
   await startEmptyMonth(page);
   await addItem(page, { ur: 'دال', unit: 'kg', required: '2', atHome: '0.5', price: '320' });
   await page.getByTestId('view-all').click();
-  await row(page, 'دال').locator('input[type=checkbox]').check({ force: true });
+  await row(page, 'دال').locator('.tick').click();
   await expect(page.getByTestId('month-title')).toContainText('نومبر 2026');
 
   await page.clock.setFixedTime(new Date('2026-12-02T10:00:00'));
@@ -133,7 +134,7 @@ test('new month copy keeps the old list unchanged; existing list is never overwr
   await expect(page.getByTestId('estimate-value')).toContainText('قیمتیں درج نہیں');
 
   // old list unchanged
-  await page.getByTestId('nav-months').click();
+  await page.getByTestId('open-months').click();
   await page.getByTestId('open-2026-11').click();
   await page.getByTestId('view-all').click();
   await expect(row(page, 'دال').getByTestId('to-buy')).toContainText('1.5');
@@ -141,7 +142,7 @@ test('new month copy keeps the old list unchanged; existing list is never overwr
   await expect(row(page, 'دال').locator('input[type=checkbox]')).toBeChecked();
 
   // creating December again is refused
-  await page.getByTestId('nav-months').click();
+  await page.getByTestId('open-months').click();
   await page.fill('#nm-month', '2026-12');
   await expect(page.locator('.card .error')).toBeVisible();
   await expect(page.getByRole('button', { name: 'بنائیں' })).toBeDisabled();

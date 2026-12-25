@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addItem, openApp, row, startEmptyMonth } from './helpers';
+import { addItem, createList, openApp, openGroceries, row, startEmptyMonth } from './helpers';
 
 test('works offline after the first online load (production build + service worker)', async ({ page, context }) => {
   await openApp(page);
@@ -34,11 +34,19 @@ test('works offline after the first online load (production build + service work
   await addItem(page, { ur: 'سرف', en: 'Surf', category: 'cleaning', unit: 'packet', required: '3', atHome: '1' });
   await expect(row(page, 'سرف')).toHaveCount(1);
 
+  // A new list while offline
+  await createList(page, 'simple', 'آج کے کام');
+  await page.getByTestId('simple-input').fill('بل جمع کرانا');
+  await page.getByTestId('simple-add').click();
+  await expect(page.getByTestId('simple-row')).toHaveCount(1);
+
   // Close and re-open (still offline): data retained
   await page.close();
   const again = await context.newPage();
   await again.goto('./');
   await expect(again.locator('.app[data-ready="true"]')).toBeVisible();
+  await expect(again.getByTestId('list-card').filter({ hasText: 'آج کے کام' })).toContainText('1 میں سے 1 باقی');
+  await openGroceries(again);
   await expect(row(again, 'دال').getByTestId('to-buy')).toContainText('1.5');
   await expect(row(again, 'سرف').getByTestId('to-buy')).toContainText('2');
   await expect(again.getByTestId('estimate-partial')).toBeVisible();

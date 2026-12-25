@@ -29,6 +29,8 @@ export interface Item {
 }
 
 export interface MonthList {
+  /** The grocery list this month belongs to. */
+  listId: string;
   /** "YYYY-MM" */
   id: string;
   items: Item[];
@@ -36,11 +38,48 @@ export interface MonthList {
   updatedAt: string;
 }
 
-export const SCHEMA_VERSION = 1;
+export type ListType = 'sauda' | 'simple';
+export const LIST_TYPES: readonly ListType[] = ['simple', 'sauda'];
 
-export interface BackupFile {
+interface ListBase {
+  id: string;
+  /** Empty = show the type's name in the current language. */
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A grocery list; its items live in one MonthList per month. */
+export interface SaudaList extends ListBase {
+  type: 'sauda';
+}
+
+export interface SimpleItem {
+  id: string;
+  text: string;
+  note: string;
+  done: boolean;
+}
+
+/** A plain checklist. */
+export interface SimpleList extends ListBase {
+  type: 'simple';
+  items: SimpleItem[];
+}
+
+export type AppList = SaudaList | SimpleList;
+
+/** Everything the user has entered; what a backup holds. */
+export interface AppData {
+  lists: AppList[];
+  months: MonthList[];
+}
+
+/** v1: months only. v2: lists, and months that carry a listId. */
+export const SCHEMA_VERSION = 2;
+
+export interface BackupFile extends AppData {
   app: 'nuzwa-sauda-list';
   schemaVersion: number;
   exportedAt: string;
-  months: MonthList[];
 }

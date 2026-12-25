@@ -1,21 +1,23 @@
 # سودا لسٹ | Nuzwa Sauda List
 
-گھر کے ماہانہ راشن اور صفائی کے سامان کی لسٹ، Progressive Web App (PWA) کی شکل میں۔
-A mobile-first, offline-capable, bilingual (Urdu / English) monthly grocery list PWA.
+A mobile-first, offline-capable, bilingual (Urdu / English) PWA for household lists.
 
-- React 19 + TypeScript 6.0 + Vite 8، سادہ CSS
-- ڈیٹا صرف فون میں (IndexedDB، versioned schema)؛ کوئی login، server، analytics یا API key نہیں
-- Service worker (vite-plugin-pwa / Workbox): پہلی بار online کھلنے کے بعد ایپ، assets اور Noto Nastaliq Urdu فونٹ offline دستیاب ہوتے ہیں
-- PDF فون پر ہی بنتی ہے: canvas پر ہر A4 صفحہ ڈرا ہوتا ہے (براؤزر اردو حروف خود جوڑتا ہے) اور ایک چھوٹا PDF writer (`src/pdf/pdfWriter.ts`) اصل `.pdf` فائل بناتا ہے۔ کوئی ڈیٹا باہر نہیں جاتا۔
-  PDF کا متن تصویر کی صورت میں ہے، اس لیے PDF میں متن select یا search نہیں ہو سکتا۔ اس کے بدلے اردو کی درست شکل ہر جگہ یکساں رہتی ہے۔
-- پرنٹ: الگ A4 print CSS (`@media print`)۔ ایپ کے بٹن پرنٹ نہیں ہوتے، ہر صفحے پر ٹیبل ہیڈر دہرایا جاتا ہے اور کوئی قطار بیچ میں نہیں کٹتی۔
+- **My lists**: the home page holds any number of lists, each with its own name.
+  - *Groceries* (سودا): one list per month, with quantities, optional prices and an estimate.
+  - *Simple list* (سادہ لسٹ): a checklist with a name, an optional note and a tick for each item.
+- React 19 + TypeScript 6.0 + Vite 8, plain CSS.
+- Data stays on the phone (IndexedDB, versioned schema). No login, server, analytics or API key.
+- Service worker (vite-plugin-pwa / Workbox): after the first online load the app, its assets and the Noto Nastaliq Urdu font work offline.
+- PDFs are made on the device. Each A4 page is drawn on a canvas, so the browser joins the Urdu letters, and a small writer (`src/pdf/pdfWriter.ts`) produces the `.pdf`.
+  The text in the PDF is an image, so it cannot be selected or searched.
+- Print uses its own A4 stylesheet (`@media print`): no app buttons, the table header repeats on every page, and rows are never cut.
 
 ## Requirements
 
-- Node.js 20.19+ یا 22.12+ (اس پروجیکٹ کی جانچ Node 24 پر ہوئی)
+- Node.js 20.19+ or 22.12+ (tested on Node 24)
 - npm (lockfile: `package-lock.json`)
 
-## مقامی طور پر چلانا / Run locally
+## Run locally
 
 ```bash
 npm ci                 # dependencies install
@@ -24,7 +26,7 @@ npm run build          # typecheck + production build → dist/
 npm run preview        # serve the production build → http://localhost:4173
 ```
 
-## ٹیسٹ / Tests
+## Tests
 
 ```bash
 npm run typecheck      # tsc
@@ -60,7 +62,7 @@ The app is a static site (`dist/`). Install on a phone requires **HTTPS**. Any s
 Alternative: GitHub Pages. Push the repo, build, and publish `dist/` with the official
 "Deploy static content to Pages" workflow. Because `base: './'` is set, the sub-path `/<repo>/` works.
 
-## فون پر انسٹال اور offline smoke test
+## Install on a phone and offline smoke test
 
 ### Android (Chrome)
 1. Open the HTTPS link in Chrome. Wait for «ایپ اب انٹرنیٹ کے بغیر بھی چلے گی» (offline ready).
@@ -83,10 +85,11 @@ The name under the home-screen icon is set when the app is installed. Switching 
 
 ## Data and backup
 
-- IndexedDB database `nuzwa-sauda-list` (version 1): stores `months` (one record per `YYYY-MM`) and `settings` (language).
+- IndexedDB database `nuzwa-sauda-list` (version 2): stores `lists`, `listMonths` (key `[listId, YYYY-MM]`) and `settings` (language).
+  Version 1 had a single `months` store; the upgrade moves its records into the main grocery list.
   Future schema changes bump the version and migrate in `src/lib/db.ts`. Data is never dropped.
 - Settings → *Backup*: JSON export / import. Import validates the whole file first. An invalid file changes nothing.
-  A valid one asks for confirmation before it replaces all data.
+  A valid one asks for confirmation before it replaces all data. Backups made by version 1 of the app can still be restored.
 - There is **no automatic sync between phones** in version 1. Use the backup file to move data.
 
 ## Calculation rules
@@ -102,12 +105,12 @@ The name under the home-screen icon is set when the app is installed. Switching 
 ## Project layout
 
 ```
-src/lib/        types, quantity parsing, money/estimate calc, months & copy, i18n strings,
+src/lib/        types, quantity parsing, money/estimate calc, months & copy, lists, hash routes, i18n strings,
                 IndexedDB, backup validation, share text, export model (shared by PDF + print)
 src/pdf/        canvas page renderer + pagination, minimal PDF writer
-src/components/ UI (list, item form, estimate, share, PDF/print panel, months, settings)
+src/components/ UI (my lists, grocery month, simple list, forms, estimate, share, PDF/print panel, months, settings)
 tests/unit/     vitest
-tests/e2e/      Playwright (core flows, PDF/print/backup, offline/manifest, screenshots)
+tests/e2e/      Playwright (core flows, multiple lists and data upgrade, PDF/print/backup, offline/manifest, screenshots)
 ```
 
 `npm audit` reports moderate advisories in `glob`/`minimatch`. They come from `workbox-build`, which runs only at build time, and do not reach the shipped app.

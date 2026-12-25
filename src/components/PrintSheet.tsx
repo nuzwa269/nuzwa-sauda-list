@@ -19,10 +19,12 @@ export function PrintSheet({ doc, s }: { doc: ExportDoc; s: Strings }) {
           </tr>
         </thead>
         {doc.sections.map((sec) => (
-          <tbody key={sec.category}>
-            <tr className="p-section">
-              <th colSpan={doc.columns.length}>{sec.title}</th>
-            </tr>
+          <tbody key={sec.key}>
+            {sec.title && (
+              <tr className="p-section">
+                <th colSpan={doc.columns.length}>{sec.title}</th>
+              </tr>
+            )}
             {sec.rows.map((r) => (
               <tr key={r.id}>
                 {doc.columns.map((c) => {
@@ -36,7 +38,7 @@ export function PrintSheet({ doc, s }: { doc: ExportDoc; s: Strings }) {
                     return (
                       <td key={c.key} className="p-item">
                         {r.name}
-                        {r.secondary && <span className="p-sec"> ({r.secondary})</span>}
+                        {r.secondary && (doc.wrap ? <div className="p-note-line">{r.secondary}</div> : <span className="p-sec"> ({r.secondary})</span>)}
                       </td>
                     );
                   return (

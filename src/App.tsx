@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useStore } from './lib/store';
 import { STRINGS } from './lib/i18n';
 import { monthIdOf } from './lib/months';
+import { useRoute } from './lib/route';
+import { HomePage } from './components/HomePage';
+import { ListHeader } from './components/ListHeader';
 import { ListPage } from './components/ListPage';
+import { SimpleListPage } from './components/SimpleListPage';
 import { MonthsPage } from './components/MonthsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { LangSwitch } from './components/LangSwitch';
@@ -10,15 +14,12 @@ import { Toast, type ToastState } from './components/ui';
 import { useInstallPrompt, isStandalone } from './lib/useInstall';
 import { swEvents } from './swEvents';
 
-type Page = 'list' | 'months' | 'settings';
-
 export default function App() {
   const store = useStore();
   const { lang } = store;
   const s = STRINGS[lang];
   const [currentId] = useState(() => monthIdOf(new Date()));
-  const [monthId, setMonthId] = useState(currentId);
-  const [page, setPage] = useState<Page>('list');
+  const [route, go] = useRoute();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [needRefresh, setNeedRefresh] = useState(false);
   const { available: canInstall, install } = useInstallPrompt();
@@ -40,7 +41,11 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [route.page]);
+
+  const goHome = () => go({ page: 'home' });
+  const list = 'listId' in route ? store.lists.find((l) => l.id === route.listId) : undefined;
+  const monthId = (route.page === 'list' && route.month) || currentId;
 
   return (
     <div className="app" data-ready={store.loaded ? 'true' : 'false'}>
@@ -60,7 +65,7 @@ export default function App() {
           </button>
         </div>
       )}
-      {canInstall && !isStandalone() && page !== 'settings' && (
+      {canInstall && !isStandalone() && route.page !== 'settings' && (
         <div className="banner subtle">
           <span>{s.installTitle}</span>
           <button type="button" className="btn btn-small btn-primary" onClick={install}>
@@ -73,35 +78,45 @@ export default function App() {
         {store.loadError ? (
           <p className="error">{s.storageError}</p>
         ) : !store.loaded ? (
-          <p className="muted">{s.loading}</p>
-        ) : page === 'list' ? (
-          <ListPage store={store} monthId={monthId} isCurrent={monthId === currentId} s={s} lang={lang} showToast={showToast} onOpenMonths={() => setPage('months')} />
-        ) : page === 'months' ? (
-          <MonthsPage
-            store={store}
-            s={s}
-            lang={lang}
-            currentId={currentId}
-            notify={notify}
-            onOpen={(id) => {
-              setMonthId(id);
-              setPage('list');
-            }}
-          />
-        ) : (
+          <p className="muted">{store.blocked ? s.closeOtherTabs : s.loading}</p>
+        ) : route.page === 'home' ? (
+          <HomePage store={store} s={s} lang={lang} currentId={currentId} notify={notify} onOpen={(listId) => go({ page: 'list', listId })} />
+        ) : route.page === 'settings' ? (
           <SettingsPage store={store} s={s} lang={lang} notify={notify} />
+        ) : !list ? (
+          <p className="empty">{s.listMissing}</p>
+        ) : (
+          <>
+            <ListHeader key={list.id} store={store} list={list} s={s} showToast={showToast} onHome={() => go({ page: 'home' }, true)} />
+            {list.type === 'simple' ? (
+              <SimpleListPage key={list.id} store={store} list={list} s={s} lang={lang} showToast={showToast} />
+            ) : route.page === 'months' ? (
+              <MonthsPage store={store} listId={list.id} s={s} lang={lang} currentId={currentId} notify={notify} onOpen={(month) => go({ page: 'list', listId: list.id, month })} />
+            ) : (
+              <ListPage
+                key={`${list.id}/${monthId}`}
+                store={store}
+                list={list}
+                monthId={monthId}
+                isCurrent={monthId === currentId}
+                s={s}
+                lang={lang}
+                showToast={showToast}
+                onOpenMonths={() => go({ page: 'months', listId: list.id })}
+              />
+            )}
+          </>
         )}
       </main>
 
       <nav className="bottomnav" aria-label="main">
         {(
           [
-            ['list', s.navList, '🛒'],
-            ['months', s.navMonths, '🗓️'],
-            ['settings', s.navSettings, '⚙️'],
+            ['home', s.navLists, '📋', goHome],
+            ['settings', s.navSettings, '⚙️', () => go({ page: 'settings' })],
           ] as const
-        ).map(([p, label, icon]) => (
-          <button key={p} type="button" className={page === p ? 'on' : ''} aria-current={page === p ? 'page' : undefined} onClick={() => setPage(p)} data-testid={`nav-${p}`}>
+        ).map(([p, label, icon, open]) => (
+          <button key={p} type="button" className={route.page === p ? 'on' : ''} aria-current={route.page === p ? 'page' : undefined} onClick={open} data-testid={`nav-${p}`}>
             <span aria-hidden="true" className="nav-icon">
               {icon}
             </span>

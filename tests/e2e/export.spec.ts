@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { backupJson, longMonth, openApp, row } from './helpers';
+import { backupJson, longMonth, openApp, openGroceries, row } from './helpers';
 
 const OUT = 'test-output';
 mkdirSync(OUT, { recursive: true });
@@ -17,7 +17,7 @@ async function seedLongList(page: Page) {
   const dlg = page.getByRole('dialog');
   await expect(dlg).toContainText('70');
   await dlg.getByRole('button', { name: 'ہاں، بحال کریں' }).click();
-  await page.getByTestId('nav-list').click();
+  await openGroceries(page);
   await expect(page.getByTestId('item-row').first()).toBeVisible();
 }
 
@@ -113,13 +113,13 @@ test('invalid backup does not change data; valid restore asks first', async ({ p
   await restore(page, '{"app":"nuzwa-sauda-list","schemaVersion":1,"months":[{"id":"2026-12","items":[{"id":"x"}]}]}');
   await expect(page.getByRole('status')).toContainText('درست بیک اپ نہیں');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByTestId('nav-list').click();
+  await openGroceries(page);
   await expect(row(page, 'دال')).toHaveCount(1);
 
   // cancelling a valid restore keeps data
   await restore(page, backupJson([longMonth('2026-12')]));
   await page.getByRole('dialog').getByRole('button', { name: 'منسوخ' }).click();
-  await page.getByTestId('nav-list').click();
+  await openGroceries(page);
   await expect(row(page, 'دال')).toHaveCount(1);
   await expect(page.getByTestId('item-row')).toHaveCount(1);
 });

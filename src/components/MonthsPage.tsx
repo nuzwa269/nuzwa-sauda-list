@@ -7,6 +7,7 @@ import { Num } from './ui';
 
 export function MonthsPage({
   store,
+  listId,
   s,
   lang,
   currentId,
@@ -14,20 +15,22 @@ export function MonthsPage({
   notify,
 }: {
   store: Store;
+  listId: string;
   s: Strings;
   lang: Lang;
   currentId: string;
   onOpen: (id: string) => void;
   notify: (t: string) => void;
 }) {
-  const sorted = [...store.months].sort((a, b) => (a.id < b.id ? 1 : -1));
+  const months = store.months.filter((m) => m.listId === listId);
+  const sorted = [...months].sort((a, b) => (a.id < b.id ? 1 : -1));
   const [newId, setNewId] = useState(() => {
     let id = currentId;
-    while (store.months.some((m) => m.id === id)) id = shiftMonth(id, 1);
+    while (months.some((m) => m.id === id)) id = shiftMonth(id, 1);
     return id;
   });
   const [source, setSource] = useState<string>(sorted[0] ? `copy:${sorted[0].id}` : 'empty');
-  const exists = store.months.some((m) => m.id === newId);
+  const exists = months.some((m) => m.id === newId);
 
   const create = async () => {
     if (!isMonthId(newId)) return;
@@ -37,7 +40,7 @@ export function MonthsPage({
     }
     const src: MonthSource = source.startsWith('copy:') ? { kind: 'copy', fromId: source.slice(5) } : source === 'seed' ? { kind: 'seed' } : { kind: 'empty' };
     try {
-      await store.createMonth(newId, src);
+      await store.createMonth(listId, newId, src);
       onOpen(newId);
     } catch (e) {
       notify((e as Error).name === 'MonthExistsError' ? s.monthExists : s.storageError);
@@ -46,9 +49,9 @@ export function MonthsPage({
 
   return (
     <>
-      <h1 className="page-title">{s.monthsTitle}</h1>
+      <h2 className="sub-title">{s.monthsTitle}</h2>
       <ul className="month-list">
-        {!store.months.some((m) => m.id === currentId) && (
+        {!months.some((m) => m.id === currentId) && (
           <li>
             <span>
               {monthLabel(currentId, lang)} <span className="badge">{s.current}</span>

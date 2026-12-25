@@ -4,7 +4,7 @@ import { makeBackup, parseBackup } from '../../src/lib/backup';
 import { copyMonth } from '../../src/lib/months';
 import { shareText } from '../../src/lib/share';
 import { buildExport } from '../../src/lib/exportModel';
-import { item, month } from './helpers';
+import { appData, item, month } from './helpers';
 
 const surf = item({ id: 's', nameUr: 'سرف', nameEn: 'Surf', category: 'cleaning', unit: 'packet', required: 3, atHome: 1, packSize: 'large' });
 
@@ -24,9 +24,9 @@ describe('packet size', () => {
   });
   it('round-trips in backups and rejects bad sizes', () => {
     const months = [month('2026-11', [surf, item({ id: 'k', required: 1 })])];
-    const res = parseBackup(JSON.stringify(makeBackup(months)));
-    expect(res.ok && res.months).toEqual(months);
-    const bad = structuredClone(makeBackup(months)) as unknown as { months: { items: Record<string, unknown>[] }[] };
+    const res = parseBackup(JSON.stringify(makeBackup(appData(months))));
+    expect(res.ok && res.data.months).toEqual(months);
+    const bad = structuredClone(makeBackup(appData(months))) as unknown as { months: { items: Record<string, unknown>[] }[] };
     bad.months[0].items[0].packSize = 'huge';
     expect(parseBackup(JSON.stringify(bad)).ok).toBe(false);
     bad.months[0].items[0].packSize = 'small';

@@ -34,9 +34,9 @@ export function previousMonth(months: readonly MonthList[], id: string): MonthLi
   return [...months].filter((m) => m.id < id).sort((a, b) => (a.id < b.id ? 1 : -1))[0];
 }
 
-export function emptyMonth(id: string, now = new Date()): MonthList {
+export function emptyMonth(listId: string, id: string, now = new Date()): MonthList {
   const ts = now.toISOString();
-  return { id, items: [], createdAt: ts, updatedAt: ts };
+  return { listId, id, items: [], createdAt: ts, updatedAt: ts };
 }
 
 /**
@@ -58,7 +58,7 @@ export function copyMonth(source: MonthList, id: string, now = new Date()): Mont
     purchased: false,
   }));
   const ts = now.toISOString();
-  return { id, items, createdAt: ts, updatedAt: ts };
+  return { listId: source.listId, id, items, createdAt: ts, updatedAt: ts };
 }
 
 export class MonthExistsError extends Error {

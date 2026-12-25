@@ -1,19 +1,25 @@
-import { useEffect, useState } from 'react';
-import type { ExportDoc, ExportOptions } from '../lib/exportModel';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { ExportDoc } from '../lib/exportModel';
 import type { Strings } from '../lib/i18n';
 import { makePdfBlob } from '../pdf/renderPages';
 import { Modal } from './ui';
 
-export function ExportPanel({
+export function ExportPanel<S extends string>({
   s,
-  opts,
-  setOpts,
+  scopes,
+  scope,
+  onScope,
+  extra,
   doc,
   notify,
 }: {
   s: Strings;
-  opts: ExportOptions;
-  setOpts: (o: ExportOptions) => void;
+  /** Which part of the list to export: [value, label]. */
+  scopes: readonly (readonly [S, string])[];
+  scope: S;
+  onScope: (scope: S) => void;
+  /** More options, shown below the scopes. */
+  extra?: ReactNode;
   doc: ExportDoc;
   notify: (t: string) => void;
 }) {
@@ -57,19 +63,14 @@ export function ExportPanel({
       <h2 id="export-title">{s.exportTitle}</h2>
       <fieldset className="radio-group">
         <legend className="sr-only">{s.exportTitle}</legend>
-        <label className="check-line">
-          <input type="radio" name="scope" checked={opts.scope === 'toBuy'} onChange={() => setOpts({ ...opts, scope: 'toBuy' })} />
-          <span>{s.exportOnlyToBuy}</span>
-        </label>
-        <label className="check-line">
-          <input type="radio" name="scope" checked={opts.scope === 'all'} onChange={() => setOpts({ ...opts, scope: 'all' })} />
-          <span>{s.exportAll}</span>
-        </label>
+        {scopes.map(([value, label]) => (
+          <label key={value} className="check-line">
+            <input type="radio" name="scope" checked={scope === value} onChange={() => onScope(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
       </fieldset>
-      <label className="check-line">
-        <input type="checkbox" checked={opts.includePrices} onChange={(e) => setOpts({ ...opts, includePrices: e.target.checked })} />
-        <span>{s.includePrices}</span>
-      </label>
+      {extra}
       <div className="btn-row">
         <button type="button" className="btn btn-primary" onClick={makePdf} disabled={busy} data-testid="pdf-button">
           {busy ? s.pdfMaking : s.downloadPdf}

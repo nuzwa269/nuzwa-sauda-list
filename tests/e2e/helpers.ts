@@ -10,9 +10,32 @@ export interface NewItem {
   price?: string;
 }
 
-export async function openApp(page: Page) {
+/** Opens the app on its home page («My lists»). */
+export async function openHome(page: Page) {
   await page.goto('./');
   await expect(page.locator('.app[data-ready="true"]')).toBeVisible();
+}
+
+/** From any page: opens the main grocery list, on the current month. */
+export async function openGroceries(page: Page) {
+  await page.getByTestId('nav-home').click();
+  await page.locator('[data-list-id="main"]').click();
+  await expect(page.getByTestId('month-title')).toBeVisible();
+}
+
+/** Opens the app and then the main grocery list. */
+export async function openApp(page: Page) {
+  await openHome(page);
+  await openGroceries(page);
+}
+
+export async function createList(page: Page, type: 'simple' | 'sauda', name: string) {
+  await page.getByTestId('nav-home').click();
+  await page.getByTestId('new-list').click();
+  await page.getByTestId(`type-${type}`).click();
+  await page.fill('#l-name', name);
+  await page.getByTestId('list-form').locator('button[type=submit]').click();
+  await expect(page.getByTestId('list-title')).toHaveText(name);
 }
 
 export async function startEmptyMonth(page: Page) {

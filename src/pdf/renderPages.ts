@@ -5,6 +5,7 @@ import { buildPdf, type PdfPageImage } from './pdfWriter';
 export const PAGE_W = 1240;
 export const PAGE_H = 1754;
 const MARGIN = 70;
+const WRAP_PAD = 8;
 const URDU_FONT = '"Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
 const LATIN_FONT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 
@@ -18,6 +19,8 @@ interface Metrics {
   sectionH: number;
   rowH: number;
   rowH2: number;
+  nameLineH: number;
+  noteLineH: number;
   totalH: number;
   footerH: number;
 }
@@ -34,25 +37,41 @@ function metrics(doc: ExportDoc): Metrics {
     sectionH: ur ? 66 : 50,
     rowH: ur ? 66 : 52,
     rowH2: ur ? 90 : 84,
+    nameLineH: ur ? 54 : 34,
+    noteLineH: ur ? 44 : 28,
     totalH: ur ? 120 : 96,
     footerH: 50,
   };
 }
 
+/** Lines of a row whose text is wrapped instead of shortened. */
+interface WrappedText {
+  name: string[];
+  note: string[];
+}
+
 type Block =
   | { kind: 'section'; title: string; h: number }
-  | { kind: 'row'; row: ExportRow; h: number }
+  | { kind: 'row'; row: ExportRow; h: number; text?: WrappedText }
   | { kind: 'total'; h: number };
 
 /** Splits the document into pages; rows are never cut and section titles are never left alone at a page bottom. */
-export function paginate(doc: ExportDoc, m: Metrics = metrics(doc)): Block[][] {
+export function paginate(doc: ExportDoc, m: Metrics = metrics(doc), wrapRow?: (row: ExportRow) => WrappedText): Block[][] {
   const bodyTop = MARGIN + m.headerH + m.tableHeadH;
   const bodyBottom = PAGE_H - MARGIN - m.footerH;
   const capacity = bodyBottom - bodyTop;
   const blocks: Block[] = [];
   for (const sec of doc.sections) {
-    blocks.push({ kind: 'section', title: sec.title, h: m.sectionH });
-    for (const row of sec.rows) blocks.push({ kind: 'row', row, h: row.secondary ? m.rowH2 : m.rowH });
+    if (sec.title) blocks.push({ kind: 'section', title: sec.title, h: m.sectionH });
+    for (const row of sec.rows) {
+      if (wrapRow) {
+        const text = wrapRow(row);
+        const h = Math.max(m.rowH, WRAP_PAD * 2 + text.name.length * m.nameLineH + text.note.length * m.noteLineH);
+        blocks.push({ kind: 'row', row, h, text });
+      } else {
+        blocks.push({ kind: 'row', row, h: row.secondary ? m.rowH2 : m.rowH });
+      }
+    }
   }
   if (doc.total) blocks.push({ kind: 'total', h: m.totalH });
 
@@ -82,6 +101,32 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number): string 
     else hi = mid - 1;
   }
   return text.slice(0, lo) + '…';
+}
+
+/** Breaks text at spaces (and inside words that are too long for a line) so nothing is cut off. */
+export function wrapText(text: string, maxW: number, measure: (t: string) => number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const joined = line ? `${line} ${word}` : word;
+      if (measure(joined) <= maxW) {
+        line = joined;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = '';
+      for (const ch of word) {
+        if (line && measure(line + ch) > maxW) {
+          lines.push(line);
+          line = '';
+        }
+        line += ch;
+      }
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
 }
 
 interface ColBox {
@@ -201,7 +246,17 @@ function drawPage(
         if (c.col.key === 'tick') {
           drawCheckbox(ctx, c.x + c.w / 2, cy, r.cells.tick === '✓');
         } else if (c.col.key === 'item') {
-          if (r.secondary) {
+          if (b.text) {
+            let ly = y + (b.h - b.text.name.length * m.nameLineH - b.text.note.length * m.noteLineH) / 2;
+            for (const line of b.text.name) {
+              drawText(ctx, doc, line, c, ly + m.nameLineH / 2, { size: m.bodySize, align: 'start' });
+              ly += m.nameLineH;
+            }
+            for (const line of b.text.note) {
+              drawText(ctx, doc, line, c, ly + m.noteLineH / 2, { size: m.smallSize, align: 'start', color: '#555' });
+              ly += m.noteLineH;
+            }
+          } else if (r.secondary) {
             drawText(ctx, doc, r.name, c, y + b.h * 0.36, { size: m.bodySize, align: 'start' });
             drawText(ctx, doc, r.secondary, c, y + b.h * 0.76, { size: m.smallSize, align: 'start', color: '#555' });
           } else {
@@ -266,7 +321,7 @@ export interface RenderLabels {
 export async function renderCanvases(doc: ExportDoc, labels: RenderLabels): Promise<HTMLCanvasElement[]> {
   await ensureFonts(doc.lang);
   const m = metrics(doc);
-  const pages = paginate(doc, m);
+  const pages = paginate(doc, m, doc.wrap ? rowWrapper(doc, m) : undefined);
   return pages.map((blocks, i) => {
     const canvas = document.createElement('canvas');
     canvas.width = PAGE_W;
@@ -276,6 +331,21 @@ export async function renderCanvases(doc: ExportDoc, labels: RenderLabels): Prom
     drawPage(ctx, doc, blocks, i, pages.length, labels, m);
     return canvas;
   });
+}
+
+/** Measures with the same fonts that `drawPage` uses. */
+function rowWrapper(doc: ExportDoc, m: Metrics): (row: ExportRow) => WrappedText {
+  const ctx = document.createElement('canvas').getContext('2d');
+  const box = layoutColumns(doc).find((c) => c.col.key === 'item');
+  if (!ctx || !box) throw new Error('canvas unsupported');
+  const lines = (text: string, size: number) => {
+    // A little narrower than the cell: a line may switch font when drawn on its own.
+    return wrapText(text, box.w - 40, (t) => {
+      ctx.font = fontFor(t, size, doc);
+      return ctx.measureText(t).width;
+    });
+  };
+  return (row) => ({ name: lines(row.name, m.bodySize), note: lines(row.secondary, m.smallSize) });
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {

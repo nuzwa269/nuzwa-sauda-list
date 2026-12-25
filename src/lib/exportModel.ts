@@ -1,4 +1,4 @@
-import type { Category, Item, Lang, MonthList } from './types';
+import type { Item, Lang, MonthList } from './types';
 import { CATEGORIES } from './types';
 import { STRINGS, itemName, secondaryName, unitLabel } from './i18n';
 import { formatPaisa, formatPrice, inView, lineEstimatePaisa, toBuy } from './calc';
@@ -30,7 +30,8 @@ export interface ExportRow {
 }
 
 export interface ExportSection {
-  category: Category;
+  key: string;
+  /** Empty = no section heading. */
   title: string;
   rows: ExportRow[];
 }
@@ -39,19 +40,30 @@ export interface ExportDoc {
   lang: Lang;
   dir: 'rtl' | 'ltr';
   title: string;
-  monthText: string;
   subtitle: string;
   columns: ExportColumn[];
   sections: ExportSection[];
   rowCount: number;
+  /** Wrap long names and notes over several lines instead of shortening them. */
+  wrap?: boolean;
   /** Present only when prices are included. */
   total?: { text: string; partial: boolean; note: string };
   dateText: string;
   fileName: string;
 }
 
+export function dateStamp(now: Date): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** Keeps letters of any script, but drops characters that are not allowed in file names. */
+export function safeFileName(name: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>|.\s]+/g, '-').replace(/^-+|-+$/g, '');
+  return cleaned || 'list';
+}
+
 /** Builds the data shared by the PDF and the print layout. */
-export function buildExport(month: MonthList, opts: ExportOptions, lang: Lang, now = new Date()): ExportDoc {
+export function buildExport(month: MonthList, opts: ExportOptions, lang: Lang, name = '', now = new Date()): ExportDoc {
   const s = STRINGS[lang];
   const columns: ExportColumn[] = [
     { key: 'tick', label: s.colTick, weight: 0.55, numeric: false },
@@ -83,7 +95,7 @@ export function buildExport(month: MonthList, opts: ExportOptions, lang: Lang, n
     const group = items.filter((it) => it.category === cat);
     if (group.length === 0) continue;
     sections.push({
-      category: cat,
+      key: cat,
       title: s.categories[cat],
       rows: group.map((it) => {
         const buy = toBuy(it);
@@ -123,13 +135,12 @@ export function buildExport(month: MonthList, opts: ExportOptions, lang: Lang, n
   }
 
   const monthText = monthLabel(month.id, lang);
-  const dateText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const dateText = dateStamp(now);
   const scopeText = opts.scope === 'all' ? s.exportAll : s.exportOnlyToBuy;
   return {
     lang,
     dir: lang === 'ur' ? 'rtl' : 'ltr',
-    title: s.listTitle(monthText),
-    monthText,
+    title: s.listTitle(monthText, name),
     // LRI…PDI keeps the ISO date in left-to-right order inside Urdu text.
     subtitle: `${scopeText} · ${s.printedOn}: ⁦${dateText}⁩`,
     columns,
@@ -137,6 +148,6 @@ export function buildExport(month: MonthList, opts: ExportOptions, lang: Lang, n
     rowCount: items.length,
     total,
     dateText,
-    fileName: `sauda-list-${month.id}-${opts.scope === 'all' ? 'full' : 'to-buy'}-${lang}.pdf`,
+    fileName: `${name ? safeFileName(name) : 'sauda-list'}-${month.id}-${opts.scope === 'all' ? 'full' : 'to-buy'}-${lang}.pdf`,
   };
 }

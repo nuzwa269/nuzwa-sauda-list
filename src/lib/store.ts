@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Item, Lang, MonthList } from './types';
+import type { AppData, AppList, Item, Lang, ListType, MonthList, SimpleItem } from './types';
 import * as db from './db';
+import { newList } from './lists';
 import { copyMonth, emptyMonth, MonthExistsError } from './months';
 import { seedItems } from './seed';
 
+/** `fromId` is a month of the same list. */
 export type MonthSource = { kind: 'empty' } | { kind: 'seed' } | { kind: 'copy'; fromId: string };
 
 const LANG_KEY = 'sauda.lang';
@@ -18,23 +20,28 @@ function initialLang(): Lang {
   return 'ur';
 }
 
+const sameMonth = (a: MonthList, b: MonthList) => a.listId === b.listId && a.id === b.id;
+
 export function useStore() {
-  const [months, setMonths] = useState<MonthList[]>([]);
+  const [data, setData] = useState<AppData>({ lists: [], months: [] });
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const [lang, setLangState] = useState<Lang>(initialLang);
-  const ref = useRef<MonthList[]>([]);
+  const ref = useRef<AppData>(data);
 
-  const commit = useCallback((next: MonthList[]) => {
-    ref.current = next;
-    setMonths(next);
+  const commit = useCallback((patch: Partial<AppData>) => {
+    ref.current = { ...ref.current, ...patch };
+    setData(ref.current);
   }, []);
 
   useEffect(() => {
     let alive = true;
+    const onBlocked = () => setBlocked(true);
+    db.dbEvents.addEventListener('blocked', onBlocked);
     (async () => {
       try {
-        const [all, savedLang] = await Promise.all([db.loadMonths(), db.getLang()]);
+        const [all, savedLang] = await Promise.all([db.loadAll(), db.getLang()]);
         if (!alive) return;
         commit(all);
         if (savedLang) setLangState(savedLang);
@@ -46,6 +53,7 @@ export function useStore() {
     })();
     return () => {
       alive = false;
+      db.dbEvents.removeEventListener('blocked', onBlocked);
     };
   }, [commit]);
 
@@ -64,19 +72,78 @@ export function useStore() {
     void db.setLang(l);
   }, []);
 
-  const getMonth = useCallback((id: string) => ref.current.find((m) => m.id === id), []);
+  // ---- Lists ----
 
   /** Updates the UI immediately, then persists; on storage failure the change is rolled back and the error rethrown. */
+  const updateList = useCallback(
+    async (listId: string, fn: (list: AppList) => AppList) => {
+      const before = ref.current.lists.find((l) => l.id === listId);
+      if (!before) throw new Error('list missing');
+      const next = { ...fn(before), updatedAt: new Date().toISOString() };
+      const swap = (to: AppList) => commit({ lists: ref.current.lists.map((l) => (l.id === listId ? to : l)) });
+      swap(next);
+      try {
+        await db.saveList(next);
+      } catch (e) {
+        swap(before);
+        throw e;
+      }
+    },
+    [commit],
+  );
+
+  const createList = useCallback(
+    async (type: ListType, name: string) => {
+      const list = newList(type, name);
+      await db.saveList(list);
+      commit({ lists: [...ref.current.lists, list] });
+      return list;
+    },
+    [commit],
+  );
+
+  const renameList = useCallback((listId: string, name: string) => updateList(listId, (l) => ({ ...l, name: name.trim() })), [updateList]);
+
+  /** Deletes a list with all its months; the returned snapshot can be passed to `restoreList`. */
+  const deleteList = useCallback(
+    async (listId: string): Promise<AppData> => {
+      const { lists, months } = ref.current;
+      const removed = { lists: lists.filter((l) => l.id === listId), months: months.filter((m) => m.listId === listId) };
+      await db.deleteList(listId);
+      commit({ lists: ref.current.lists.filter((l) => l.id !== listId), months: ref.current.months.filter((m) => m.listId !== listId) });
+      return removed;
+    },
+    [commit],
+  );
+
+  const restoreList = useCallback(
+    async (removed: AppData) => {
+      await db.putAll(removed);
+      commit({ lists: [...ref.current.lists, ...removed.lists], months: [...ref.current.months, ...removed.months] });
+    },
+    [commit],
+  );
+
+  const updateSimpleItems = useCallback(
+    (listId: string, fn: (items: SimpleItem[]) => SimpleItem[]) =>
+      updateList(listId, (l) => (l.type === 'simple' ? { ...l, items: fn(l.items) } : l)),
+    [updateList],
+  );
+
+  // ---- Months of grocery lists ----
+
+  const findMonth = useCallback((listId: string, id: string) => ref.current.months.find((m) => m.listId === listId && m.id === id), []);
+
   const writeMonth = useCallback(
     async (month: MonthList) => {
       const next = { ...month, updatedAt: new Date().toISOString() };
-      const before = ref.current.find((m) => m.id === next.id);
-      commit([...ref.current.filter((m) => m.id !== next.id), next]);
+      const before = ref.current.months.find((m) => sameMonth(m, next));
+      const others = () => ref.current.months.filter((m) => !sameMonth(m, next));
+      commit({ months: [...others(), next] });
       try {
         await db.saveMonth(next);
       } catch (e) {
-        const current = ref.current.filter((m) => m.id !== next.id);
-        commit(before ? [...current, before] : current);
+        commit({ months: before ? [...others(), before] : others() });
         throw e;
       }
     },
@@ -84,73 +151,93 @@ export function useStore() {
   );
 
   const createMonth = useCallback(
-    async (id: string, source: MonthSource) => {
-      if (ref.current.some((m) => m.id === id)) throw new MonthExistsError(id);
+    async (listId: string, id: string, source: MonthSource) => {
+      if (findMonth(listId, id)) throw new MonthExistsError(id);
       let month: MonthList;
       if (source.kind === 'copy') {
-        const from = ref.current.find((m) => m.id === source.fromId);
+        const from = findMonth(listId, source.fromId);
         if (!from) throw new Error('source month missing');
         month = copyMonth(from, id);
       } else {
-        month = emptyMonth(id);
+        month = emptyMonth(listId, id);
         if (source.kind === 'seed') month.items = seedItems();
       }
       await db.createMonth(month);
-      commit([...ref.current, month]);
+      commit({ months: [...ref.current.months, month] });
       return month;
     },
-    [commit],
+    [commit, findMonth],
   );
 
   const mutateItems = useCallback(
-    async (monthId: string, fn: (items: Item[]) => Item[]) => {
-      const m = ref.current.find((x) => x.id === monthId);
+    async (listId: string, monthId: string, fn: (items: Item[]) => Item[]) => {
+      const m = findMonth(listId, monthId);
       if (!m) throw new Error('month missing');
       await writeMonth({ ...m, items: fn(m.items) });
     },
-    [writeMonth],
+    [writeMonth, findMonth],
   );
 
   const upsertItem = useCallback(
-    (monthId: string, item: Item) =>
-      mutateItems(monthId, (items) =>
+    (listId: string, monthId: string, item: Item) =>
+      mutateItems(listId, monthId, (items) =>
         items.some((i) => i.id === item.id) ? items.map((i) => (i.id === item.id ? item : i)) : [...items, item],
       ),
     [mutateItems],
   );
 
   const deleteItem = useCallback(
-    async (monthId: string, itemId: string): Promise<{ item: Item; index: number } | null> => {
-      const m = ref.current.find((x) => x.id === monthId);
+    async (listId: string, monthId: string, itemId: string): Promise<{ item: Item; index: number } | null> => {
+      const m = findMonth(listId, monthId);
       const index = m ? m.items.findIndex((i) => i.id === itemId) : -1;
       if (!m || index < 0) return null;
       const item = m.items[index];
-      await mutateItems(monthId, (items) => items.filter((i) => i.id !== itemId));
+      await mutateItems(listId, monthId, (items) => items.filter((i) => i.id !== itemId));
       return { item, index };
     },
-    [mutateItems],
+    [mutateItems, findMonth],
   );
 
   const restoreItem = useCallback(
-    (monthId: string, item: Item, index: number) =>
-      mutateItems(monthId, (items) => {
-        if (items.some((i) => i.id === item.id)) return items;
-        const next = [...items];
-        next.splice(Math.min(index, next.length), 0, item);
-        return next;
-      }),
+    (listId: string, monthId: string, item: Item, index: number) => mutateItems(listId, monthId, (items) => insertAt(items, item, index)),
     [mutateItems],
   );
 
   const replaceAll = useCallback(
-    async (next: MonthList[]) => {
-      await db.replaceAllMonths(next);
+    async (next: AppData) => {
+      await db.replaceAll(next);
       commit(next);
     },
     [commit],
   );
 
-  return { months, loaded, loadError, lang, setLang, getMonth, createMonth, upsertItem, deleteItem, restoreItem, replaceAll };
+  return {
+    lists: data.lists,
+    months: data.months,
+    loaded,
+    loadError,
+    blocked,
+    lang,
+    setLang,
+    createList,
+    renameList,
+    deleteList,
+    restoreList,
+    updateSimpleItems,
+    createMonth,
+    upsertItem,
+    deleteItem,
+    restoreItem,
+    replaceAll,
+  };
+}
+
+/** Puts a deleted item back at its old position (undo). */
+export function insertAt<T extends { id: string }>(items: T[], item: T, index: number): T[] {
+  if (items.some((i) => i.id === item.id)) return items;
+  const next = [...items];
+  next.splice(Math.min(index, next.length), 0, item);
+  return next;
 }
 
 export type Store = ReturnType<typeof useStore>;
