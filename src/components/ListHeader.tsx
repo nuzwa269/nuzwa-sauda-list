@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { AppList } from '../lib/types';
 import type { Strings } from '../lib/i18n';
 import type { Store } from '../lib/store';
-import { listName } from '../lib/lists';
+import { itemCount, listName } from '../lib/lists';
 import { ListForm } from './ListForm';
 import { ConfirmDialog, type ToastState } from './ui';
 
@@ -23,7 +23,7 @@ export function ListHeader({
   const [mode, setMode] = useState<'edit' | 'delete' | null>(null);
   const name = listName(list, s);
   const fail = () => showToast({ text: s.storageError });
-  const itemCount = list.type === 'simple' ? list.items.length : store.months.reduce((n, m) => (m.listId === list.id ? n + m.items.length : n), 0);
+  const count = itemCount(list, store.months);
 
   const rename = async (_type: AppList['type'], next: string) => {
     try {
@@ -58,7 +58,7 @@ export function ListHeader({
       {mode === 'delete' && (
         <ConfirmDialog
           title={s.deleteList}
-          body={s.deleteListConfirm(name, itemCount)}
+          body={list.type === 'accounts' ? s.deleteAccountsConfirm(name, count) : s.deleteListConfirm(name, count)}
           confirmText={s.deleteYes}
           cancelText={s.cancel}
           danger

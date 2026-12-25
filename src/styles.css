@@ -100,6 +100,23 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .quick-add .btn { flex: none; }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px; }
+.month-nav .btn { min-width: 56px; min-height: 48px; font-family: var(--latin); font-size: 22px; }
+.sum-lines { list-style: none; margin: 0; padding: 0; }
+.sum-lines li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 2px 0; }
+.sum-lines li.is-strong { font-weight: 700; font-size: 20px; border-top: 1.5px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.is-negative { color: var(--danger); }
+.entry-main {
+  flex: 1; min-width: 0; min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  text-align: start; border: 0; background: transparent; padding: 6px 14px; cursor: pointer;
+}
+.entry-main .item-name { min-width: 0; }
+.entry-amount { flex: none; font-size: 18px; font-weight: 700; }
+.entry-amount.is-in { color: var(--green); }
+.entry-amount.is-out { color: var(--danger); }
+.backup-reminder { margin: 0 0 12px; }
+.backup-reminder p { margin: 0; }
+
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 .tab {
   min-height: 52px; border: 2px solid var(--green); border-radius: 12px; background: #fff; color: var(--green-dark);
@@ -242,6 +259,11 @@ fieldset.seg { border: 0; padding: 0; margin: 0; }
   .p-sec { color: #444; font-size: 9.5pt; font-family: var(--latin); }
   .p-note-line { color: #444; font-size: 10pt; white-space: pre-line; }
   .p-item { overflow-wrap: anywhere; }
+  .p-date { white-space: nowrap; }
+  .p-summary { margin-top: 8pt; width: 100%; border-collapse: collapse; break-inside: avoid; page-break-inside: avoid; }
+  .p-summary th { text-align: start; font-weight: 400; }
+  .p-summary td { text-align: end; }
+  .p-summary .p-strong th, .p-summary .p-strong td { font-weight: 700; }
   .p-total { margin-top: 8pt; break-inside: avoid; }
   .p-note { color: var(--warn); }
   .p-foot { margin-top: 10pt; font-size: 9pt; color: #555; }

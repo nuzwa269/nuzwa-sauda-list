@@ -1,4 +1,4 @@
-import type { AppList, ListType, SimpleItem, SimpleList } from './types';
+import type { AppList, ListType, MonthList, SimpleItem, SimpleList } from './types';
 import type { Strings } from './i18n';
 import { newId } from './id';
 
@@ -17,7 +17,9 @@ export function mainSaudaList(now = new Date()): AppList {
 export function newList(type: ListType, name: string, now = new Date()): AppList {
   const ts = now.toISOString();
   const base = { id: newId(), name: name.trim(), createdAt: ts, updatedAt: ts };
-  return type === 'simple' ? { ...base, type, items: [] } : { ...base, type };
+  if (type === 'simple') return { ...base, type, items: [] };
+  if (type === 'accounts') return { ...base, type, entries: [] };
+  return { ...base, type };
 }
 
 export function newSimpleItem(text: string): SimpleItem {
@@ -27,6 +29,13 @@ export function newSimpleItem(text: string): SimpleItem {
 /** An unnamed list shows the name of its type in the current language. */
 export function listName(list: Pick<AppList, 'name' | 'type'>, s: Strings): string {
   return list.name.trim() || s.listTypes[list.type];
+}
+
+/** How many things the user has entered in a list (for grocery lists: over all months). */
+export function itemCount(list: AppList, months: readonly MonthList[]): number {
+  if (list.type === 'simple') return list.items.length;
+  if (list.type === 'accounts') return list.entries.length;
+  return months.reduce((n, m) => (m.listId === list.id ? n + m.items.length : n), 0);
 }
 
 export function pendingItems(list: SimpleList): SimpleItem[] {

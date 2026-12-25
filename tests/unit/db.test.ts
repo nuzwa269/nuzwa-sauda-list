@@ -72,6 +72,12 @@ describe('IndexedDB storage', () => {
     await db.setLang('en');
     expect(await db.getLang()).toBe('en');
   });
+  it('remembers the last backup', async () => {
+    expect(await db.getBackupInfo()).toEqual({ lastAt: null, snoozedAt: null });
+    const info = { lastAt: '2026-12-25T00:00:00.000Z', snoozedAt: null };
+    await db.setBackupInfo(info);
+    expect(await db.getBackupInfo()).toEqual(info);
+  });
   it('replaceAll swaps everything atomically', async () => {
     await db.saveMonth(month('2026-10', []));
     const next = appData([month('2026-12', [])], [simpleList()]);

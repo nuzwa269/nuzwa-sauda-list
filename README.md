@@ -5,6 +5,7 @@ A mobile-first, offline-capable, bilingual (Urdu / English) PWA for household li
 - **My lists**: the home page holds any number of lists, each with its own name.
   - *Groceries* (سودا): one list per month, with quantities, optional prices and an estimate.
   - *Simple list* (سادہ لسٹ): a checklist with a name, an optional note and a tick for each item.
+  - *Accounts* (حساب کتاب): dated income and expense entries, monthly totals, and a balance carried forward from earlier months.
 - React 19 + TypeScript 6.0 + Vite 8, plain CSS.
 - Data stays on the phone (IndexedDB, versioned schema). No login, server, analytics or API key.
 - Service worker (vite-plugin-pwa / Workbox): after the first online load the app, its assets and the Noto Nastaliq Urdu font work offline.
@@ -90,6 +91,8 @@ The name under the home-screen icon is set when the app is installed. Switching 
   Future schema changes bump the version and migrate in `src/lib/db.ts`. Data is never dropped.
 - Settings → *Backup*: JSON export / import. Import validates the whole file first. An invalid file changes nothing.
   A valid one asks for confirmation before it replaces all data. Backups made by version 1 of the app can still be restored.
+- Backup files use schema version 3 (accounts). Versions 1 and 2 can still be restored.
+- When accounts exist, the home page reminds the user to back up: a week after the list is created, then every 30 days if the accounts have changed.
 - There is **no automatic sync between phones** in version 1. Use the backup file to move data.
 
 ## Calculation rules
@@ -100,6 +103,8 @@ The name under the home-screen icon is set when the app is installed. Switching 
 - Line amount = to-buy × price per unit, rounded half-up to the nearest paisa (Rs 0.01). Totals add up the rounded lines.
 - The monthly estimate counts only lines that have a price and a positive to-buy quantity. An empty price is never treated as 0.
   If some prices are missing, the app shows «جزوی تخمینہ» and how many items have no price. If no prices are entered, it shows «قیمتیں درج نہیں».
+- Accounts: amounts are stored as whole paisa. Month balance = income − expenses; total balance = month balance + everything before that month.
+  A comma is accepted only between digit groups (`1,500` or `1،500`), so it is never read as a decimal point.
 - Marking an item as bought does not change the estimate.
 
 ## Project layout
@@ -108,9 +113,9 @@ The name under the home-screen icon is set when the app is installed. Switching 
 src/lib/        types, quantity parsing, money/estimate calc, months & copy, lists, hash routes, i18n strings,
                 IndexedDB, backup validation, share text, export model (shared by PDF + print)
 src/pdf/        canvas page renderer + pagination, minimal PDF writer
-src/components/ UI (my lists, grocery month, simple list, forms, estimate, share, PDF/print panel, months, settings)
+src/components/ UI (my lists, grocery month, simple list, accounts, forms, estimate, share, PDF/print panel, months, settings)
 tests/unit/     vitest
-tests/e2e/      Playwright (core flows, multiple lists and data upgrade, PDF/print/backup, offline/manifest, screenshots)
+tests/e2e/      Playwright (core flows, multiple lists and data upgrade, accounts, PDF/print/backup, offline/manifest, screenshots)
 ```
 
 `npm audit` reports moderate advisories in `glob`/`minimatch`. They come from `workbox-build`, which runs only at build time, and do not reach the shipped app.

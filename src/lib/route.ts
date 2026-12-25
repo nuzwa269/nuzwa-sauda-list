@@ -8,7 +8,7 @@ import { isMonthId } from './months';
 export type Route =
   | { page: 'home' }
   | { page: 'settings' }
-  /** `month` absent = the current month (grocery lists only). */
+  /** `month` absent = the current month (grocery lists and accounts). */
   | { page: 'list'; listId: string; month?: string }
   | { page: 'months'; listId: string };
 

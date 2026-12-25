@@ -6,6 +6,7 @@ export const PAGE_W = 1240;
 export const PAGE_H = 1754;
 const MARGIN = 70;
 const WRAP_PAD = 8;
+const SUMMARY_PAD = 10;
 const URDU_FONT = '"Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
 const LATIN_FONT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
 
@@ -53,7 +54,8 @@ interface WrappedText {
 type Block =
   | { kind: 'section'; title: string; h: number }
   | { kind: 'row'; row: ExportRow; h: number; text?: WrappedText }
-  | { kind: 'total'; h: number };
+  | { kind: 'total'; h: number }
+  | { kind: 'summary'; h: number };
 
 /** Splits the document into pages; rows are never cut and section titles are never left alone at a page bottom. */
 export function paginate(doc: ExportDoc, m: Metrics = metrics(doc), wrapRow?: (row: ExportRow) => WrappedText): Block[][] {
@@ -74,6 +76,7 @@ export function paginate(doc: ExportDoc, m: Metrics = metrics(doc), wrapRow?: (r
     }
   }
   if (doc.total) blocks.push({ kind: 'total', h: m.totalH });
+  if (doc.summary?.length) blocks.push({ kind: 'summary', h: SUMMARY_PAD * 3 + doc.summary.length * m.sectionH });
 
   const pages: Block[][] = [[]];
   let used = 0;
@@ -284,6 +287,15 @@ function drawPage(
       ctx.moveTo(PAGE_W - MARGIN, y);
       ctx.lineTo(PAGE_W - MARGIN, y + b.h);
       ctx.stroke();
+    } else if (b.kind === 'summary' && doc.summary) {
+      ctx.fillStyle = '#f7f3e8';
+      ctx.fillRect(MARGIN, y + SUMMARY_PAD, full.w, b.h - SUMMARY_PAD);
+      let ly = y + SUMMARY_PAD * 2;
+      for (const line of doc.summary) {
+        drawText(ctx, doc, line.label, full, ly + m.sectionH / 2, { size: m.bodySize, bold: line.strong, align: 'start', pad: 18 });
+        drawText(ctx, doc, line.text, full, ly + m.sectionH / 2, { size: m.bodySize, bold: line.strong, align: 'end', pad: 18 });
+        ly += m.sectionH;
+      }
     } else if (b.kind === 'total' && doc.total) {
       ctx.fillStyle = '#f7f3e8';
       ctx.fillRect(MARGIN, y + 10, full.w, b.h - 10);

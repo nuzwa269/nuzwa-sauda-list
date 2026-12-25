@@ -1,4 +1,5 @@
-import { CATEGORIES, PACK_SIZES, SCHEMA_VERSION, UNITS, type AppData, type AppList, type BackupFile, type Item, type MonthList, type SimpleItem } from './types';
+import { isDateId, isValidAmountPaisa } from './accounts';
+import { CATEGORIES, ENTRY_KINDS, PACK_SIZES, SCHEMA_VERSION, UNITS, type AccountEntry, type AppData, type AppList, type BackupFile, type BackupInfo, type Item, type MonthList, type SimpleItem } from './types';
 import { MAIN_LIST_ID, mainSaudaList, sortLists } from './lists';
 import { isMonthId } from './months';
 import { isValidPrice, isValidQuantity } from './quantity';
@@ -16,6 +17,38 @@ export function makeBackup(data: AppData, now = new Date()): BackupFile {
 export function backupFileName(now = new Date()): string {
   const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return `sauda-list-backup-${d}.json`;
+}
+
+/** Saves a backup file on the phone. */
+export function downloadBackup(data: AppData): void {
+  const blob = new Blob([JSON.stringify(makeBackup(data), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = backupFileName();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+const DAY_MS = 86_400_000;
+export const FIRST_REMINDER_DAYS = 7;
+export const REMINDER_DAYS = 30;
+export const SNOOZE_DAYS = 7;
+
+/**
+ * Accounts exist only on this phone and cannot be rebuilt from memory, so the
+ * user is reminded: a week after starting, then monthly, but only when the
+ * accounts have changed since the last backup.
+ */
+export function backupDue(data: AppData, info: BackupInfo, now = new Date()): boolean {
+  const accounts = data.lists.filter((l) => l.type === 'accounts' && l.entries.length > 0);
+  const { lastAt, snoozedAt } = info;
+  const daysSince = (ts: string) => (now.getTime() - Date.parse(ts)) / DAY_MS;
+  if (snoozedAt && daysSince(snoozedAt) < SNOOZE_DAYS) return false;
+  if (lastAt) return daysSince(lastAt) >= REMINDER_DAYS && accounts.some((l) => l.updatedAt > lastAt);
+  return accounts.some((l) => daysSince(l.createdAt) >= FIRST_REMINDER_DAYS);
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -50,6 +83,15 @@ function validSimpleItem(v: unknown): SimpleItem | null {
   return { id, text, note, done };
 }
 
+function validEntry(v: unknown): AccountEntry | null {
+  if (!isObj(v)) return null;
+  const { id, date, kind, paisa, text } = v;
+  if (typeof id !== 'string' || id === '') return null;
+  if (!isDateId(date) || !ENTRY_KINDS.includes(kind as never) || !isValidAmountPaisa(paisa)) return null;
+  if (typeof text !== 'string' || text.length > 200) return null;
+  return { id, date, kind: kind as AccountEntry['kind'], paisa, text };
+}
+
 /** Validates every entry and rejects duplicate ids; null if anything is wrong. */
 function validItems<T extends { id: string }>(v: unknown, valid: (raw: unknown) => T | null): T[] | null {
   if (!Array.isArray(v)) return null;
@@ -76,6 +118,10 @@ function validList(v: unknown): AppList | null {
   if (typeof name !== 'string' || name.length > 200) return null;
   const base = { id, name, ...timestamps(v) };
   if (type === 'sauda') return { ...base, type };
+  if (type === 'accounts') {
+    const entries = validItems(v.entries, validEntry);
+    return entries && { ...base, type, entries };
+  }
   if (type !== 'simple') return null;
   const items = validItems(v.items, validSimpleItem);
   return items && { ...base, type, items };

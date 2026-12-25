@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { AppData, AppList, Lang, MonthList } from './types';
+import type { AppData, AppList, BackupInfo, Lang, MonthList } from './types';
 import { MonthExistsError } from './months';
 import { mainSaudaList, MAIN_LIST_ID } from './lists';
 
@@ -140,4 +140,16 @@ export async function getLang(): Promise<Lang | undefined> {
 export async function setLang(lang: Lang): Promise<void> {
   const db = await getDb();
   await db.put('settings', lang, 'lang');
+}
+
+export async function getBackupInfo(): Promise<BackupInfo> {
+  const db = await getDb();
+  const v = (await db.get('settings', 'backup')) as Partial<Record<keyof BackupInfo, unknown>> | undefined;
+  const text = (x: unknown) => (typeof x === 'string' ? x : null);
+  return { lastAt: text(v?.lastAt), snoozedAt: text(v?.snoozedAt) };
+}
+
+export async function setBackupInfo(info: BackupInfo): Promise<void> {
+  const db = await getDb();
+  await db.put('settings', info, 'backup');
 }

@@ -29,7 +29,7 @@ export async function openApp(page: Page) {
   await openGroceries(page);
 }
 
-export async function createList(page: Page, type: 'simple' | 'sauda', name: string) {
+export async function createList(page: Page, type: 'simple' | 'sauda' | 'accounts', name: string) {
   await page.getByTestId('nav-home').click();
   await page.getByTestId('new-list').click();
   await page.getByTestId(`type-${type}`).click();
@@ -102,4 +102,15 @@ export function longMonth(id: string) {
     };
   });
   return { id, items };
+}
+
+export async function addEntry(page: Page, o: { kind?: 'in' | 'out'; amount: string; text?: string; date?: string }) {
+  await page.getByTestId('add-entry').click();
+  const form = page.getByTestId('entry-form');
+  if (o.kind) await form.getByTestId(`kind-${o.kind}`).click();
+  await page.fill('#e-amount', o.amount);
+  if (o.text !== undefined) await page.fill('#e-text', o.text);
+  if (o.date) await page.fill('#e-date', o.date);
+  await form.locator('button[type=submit]').click();
+  await expect(form).toBeHidden();
 }

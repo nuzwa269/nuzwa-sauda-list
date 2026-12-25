@@ -53,6 +53,18 @@ export function PrintSheet({ doc, s }: { doc: ExportDoc; s: Strings }) {
         ))}
       </table>
       {doc.rowCount === 0 && <p>{s.exportNothing}</p>}
+      {doc.summary && (
+        <table className="p-summary">
+          <tbody>
+            {doc.summary.map((l) => (
+              <tr key={l.label} className={l.strong ? 'p-strong' : undefined}>
+                <th scope="row">{l.label}</th>
+                <td>{l.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {doc.total && (
         <div className="p-total">
           <strong>

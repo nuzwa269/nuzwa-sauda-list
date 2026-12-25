@@ -3,6 +3,7 @@ import { useStore } from './lib/store';
 import { STRINGS } from './lib/i18n';
 import { monthIdOf } from './lib/months';
 import { useRoute } from './lib/route';
+import { AccountsPage } from './components/AccountsPage';
 import { HomePage } from './components/HomePage';
 import { ListHeader } from './components/ListHeader';
 import { ListPage } from './components/ListPage';
@@ -90,6 +91,18 @@ export default function App() {
             <ListHeader key={list.id} store={store} list={list} s={s} showToast={showToast} onHome={() => go({ page: 'home' }, true)} />
             {list.type === 'simple' ? (
               <SimpleListPage key={list.id} store={store} list={list} s={s} lang={lang} showToast={showToast} />
+            ) : list.type === 'accounts' ? (
+              <AccountsPage
+                key={list.id}
+                store={store}
+                list={list}
+                monthId={monthId}
+                currentId={currentId}
+                s={s}
+                lang={lang}
+                showToast={showToast}
+                onMonth={(month) => go({ page: 'list', listId: list.id, month }, true)}
+              />
             ) : route.page === 'months' ? (
               <MonthsPage store={store} listId={list.id} s={s} lang={lang} currentId={currentId} notify={notify} onOpen={(month) => go({ page: 'list', listId: list.id, month })} />
             ) : (

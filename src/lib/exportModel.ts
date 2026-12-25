@@ -12,7 +12,7 @@ export interface ExportOptions {
   includePrices: boolean;
 }
 
-export type ColumnKey = 'tick' | 'item' | 'buy' | 'unit' | 'required' | 'atHome' | 'price' | 'amount';
+export type ColumnKey = 'tick' | 'item' | 'buy' | 'unit' | 'required' | 'atHome' | 'price' | 'amount' | 'date' | 'in' | 'out';
 
 export interface ExportColumn {
   key: ColumnKey;
@@ -48,6 +48,8 @@ export interface ExportDoc {
   wrap?: boolean;
   /** Present only when prices are included. */
   total?: { text: string; partial: boolean; note: string };
+  /** Closing lines (label and amount), e.g. the totals of an accounts month. */
+  summary?: { label: string; text: string; strong: boolean }[];
   dateText: string;
   fileName: string;
 }

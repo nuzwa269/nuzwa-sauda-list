@@ -38,8 +38,8 @@ export interface MonthList {
   updatedAt: string;
 }
 
-export type ListType = 'sauda' | 'simple';
-export const LIST_TYPES: readonly ListType[] = ['simple', 'sauda'];
+export type ListType = 'sauda' | 'simple' | 'accounts';
+export const LIST_TYPES: readonly ListType[] = ['simple', 'accounts', 'sauda'];
 
 interface ListBase {
   id: string;
@@ -67,7 +67,28 @@ export interface SimpleList extends ListBase {
   items: SimpleItem[];
 }
 
-export type AppList = SaudaList | SimpleList;
+/** Money received or money spent. */
+export type EntryKind = 'in' | 'out';
+export const ENTRY_KINDS: readonly EntryKind[] = ['out', 'in'];
+
+export interface AccountEntry {
+  id: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  kind: EntryKind;
+  /** Whole paisa, always positive; `kind` gives the direction. */
+  paisa: number;
+  /** Description; may be empty. */
+  text: string;
+}
+
+/** Daily income and expenses; months are derived from the entry dates. */
+export interface AccountsList extends ListBase {
+  type: 'accounts';
+  entries: AccountEntry[];
+}
+
+export type AppList = SaudaList | SimpleList | AccountsList;
 
 /** Everything the user has entered; what a backup holds. */
 export interface AppData {
@@ -75,11 +96,17 @@ export interface AppData {
   months: MonthList[];
 }
 
-/** v1: months only. v2: lists, and months that carry a listId. */
-export const SCHEMA_VERSION = 2;
+/** v1: months only. v2: lists, and months that carry a listId. v3: lists of type 'accounts'. */
+export const SCHEMA_VERSION = 3;
 
 export interface BackupFile extends AppData {
   app: 'nuzwa-sauda-list';
   schemaVersion: number;
   exportedAt: string;
+}
+
+/** When this phone last made a backup, and when the reminder was last put off (ISO times). */
+export interface BackupInfo {
+  lastAt: string | null;
+  snoozedAt: string | null;
 }

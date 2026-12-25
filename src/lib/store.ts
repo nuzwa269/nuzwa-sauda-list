@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AppData, AppList, Item, Lang, ListType, MonthList, SimpleItem } from './types';
+import type { AccountEntry, AppData, AppList, BackupInfo, Item, Lang, ListType, MonthList, SimpleItem } from './types';
 import * as db from './db';
 import { newList } from './lists';
 import { copyMonth, emptyMonth, MonthExistsError } from './months';
@@ -28,6 +28,7 @@ export function useStore() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [lang, setLangState] = useState<Lang>(initialLang);
+  const [backupInfo, setBackupInfoState] = useState<BackupInfo>({ lastAt: null, snoozedAt: null });
   const ref = useRef<AppData>(data);
 
   const commit = useCallback((patch: Partial<AppData>) => {
@@ -41,9 +42,10 @@ export function useStore() {
     db.dbEvents.addEventListener('blocked', onBlocked);
     (async () => {
       try {
-        const [all, savedLang] = await Promise.all([db.loadAll(), db.getLang()]);
+        const [all, savedLang, info] = await Promise.all([db.loadAll(), db.getLang(), db.getBackupInfo()]);
         if (!alive) return;
         commit(all);
+        setBackupInfoState(info);
         if (savedLang) setLangState(savedLang);
         setLoaded(true);
         if (navigator.storage?.persist) navigator.storage.persist().catch(() => undefined);
@@ -71,6 +73,17 @@ export function useStore() {
     }
     void db.setLang(l);
   }, []);
+
+  /** Only affects the reminder, so a failed write is not worth an error message. */
+  const setBackupInfo = useCallback((info: BackupInfo) => {
+    setBackupInfoState(info);
+    db.setBackupInfo(info).catch(() => undefined);
+  }, []);
+  const markBackedUp = useCallback(() => setBackupInfo({ lastAt: new Date().toISOString(), snoozedAt: null }), [setBackupInfo]);
+  const snoozeBackup = useCallback(
+    () => setBackupInfo({ ...backupInfo, snoozedAt: new Date().toISOString() }),
+    [setBackupInfo, backupInfo],
+  );
 
   // ---- Lists ----
 
@@ -127,6 +140,12 @@ export function useStore() {
   const updateSimpleItems = useCallback(
     (listId: string, fn: (items: SimpleItem[]) => SimpleItem[]) =>
       updateList(listId, (l) => (l.type === 'simple' ? { ...l, items: fn(l.items) } : l)),
+    [updateList],
+  );
+
+  const updateEntries = useCallback(
+    (listId: string, fn: (entries: AccountEntry[]) => AccountEntry[]) =>
+      updateList(listId, (l) => (l.type === 'accounts' ? { ...l, entries: fn(l.entries) } : l)),
     [updateList],
   );
 
@@ -224,6 +243,10 @@ export function useStore() {
     deleteList,
     restoreList,
     updateSimpleItems,
+    updateEntries,
+    backupInfo,
+    markBackedUp,
+    snoozeBackup,
     createMonth,
     upsertItem,
     deleteItem,

@@ -14,10 +14,10 @@ export function ExportPanel<S extends string>({
   notify,
 }: {
   s: Strings;
-  /** Which part of the list to export: [value, label]. */
-  scopes: readonly (readonly [S, string])[];
-  scope: S;
-  onScope: (scope: S) => void;
+  /** Which part of the list to export: [value, label]. Absent = no choice. */
+  scopes?: readonly (readonly [S, string])[];
+  scope?: S;
+  onScope?: (scope: S) => void;
   /** More options, shown below the scopes. */
   extra?: ReactNode;
   doc: ExportDoc;
@@ -61,15 +61,17 @@ export function ExportPanel<S extends string>({
   return (
     <section className="card export" aria-labelledby="export-title">
       <h2 id="export-title">{s.exportTitle}</h2>
-      <fieldset className="radio-group">
-        <legend className="sr-only">{s.exportTitle}</legend>
-        {scopes.map(([value, label]) => (
-          <label key={value} className="check-line">
-            <input type="radio" name="scope" checked={scope === value} onChange={() => onScope(value)} />
-            <span>{label}</span>
-          </label>
-        ))}
-      </fieldset>
+      {scopes && (
+        <fieldset className="radio-group">
+          <legend className="sr-only">{s.exportTitle}</legend>
+          {scopes.map(([value, label]) => (
+            <label key={value} className="check-line">
+              <input type="radio" name="scope" checked={scope === value} onChange={() => onScope?.(value)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {extra}
       <div className="btn-row">
         <button type="button" className="btn btn-primary" onClick={makePdf} disabled={busy} data-testid="pdf-button">

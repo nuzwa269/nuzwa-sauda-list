@@ -2,14 +2,16 @@ import { useRef, useState } from 'react';
 import type { AppData, Lang } from '../lib/types';
 import type { Strings } from '../lib/i18n';
 import type { Store } from '../lib/store';
-import { backupFileName, makeBackup, parseBackup } from '../lib/backup';
+import { downloadBackup, parseBackup } from '../lib/backup';
+import { itemCount } from '../lib/lists';
+import { dateStamp } from '../lib/exportModel';
+import { isolated } from '../lib/accounts';
 import { isIos, isStandalone, useInstallPrompt } from '../lib/useInstall';
 import { ConfirmDialog } from './ui';
 import { LangSwitch } from './LangSwitch';
 
 function countItems({ lists, months }: AppData): number {
-  const inLists = lists.reduce((n, l) => n + (l.type === 'simple' ? l.items.length : 0), 0);
-  return months.reduce((n, m) => n + m.items.length, inLists);
+  return lists.reduce((n, l) => n + itemCount(l, months), 0);
 }
 
 export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Strings; lang: Lang; notify: (t: string) => void }) {
@@ -20,15 +22,8 @@ export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Stri
   const ios = isIos();
 
   const exportBackup = () => {
-    const blob = new Blob([JSON.stringify(makeBackup(store), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = backupFileName();
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    downloadBackup(store);
+    store.markBackedUp();
   };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -110,6 +105,9 @@ export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Stri
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} data-testid="backup-file" />
         </div>
+        <p className="muted small" data-testid="last-backup">
+          {store.backupInfo.lastAt ? s.backupLast(isolated(dateStamp(new Date(store.backupInfo.lastAt)))) : s.backupNever}
+        </p>
         <p className="note">{s.syncNote}</p>
       </section>
 
@@ -134,6 +132,7 @@ export function SettingsPage({ store, s, lang, notify }: { store: Store; s: Stri
             setPending(null);
             try {
               await store.replaceAll(data);
+              store.markBackedUp(); // the file just used holds exactly this data
               notify(s.restored);
             } catch {
               notify(s.storageError);

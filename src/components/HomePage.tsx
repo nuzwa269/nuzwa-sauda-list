@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { AppList, Lang, ListType } from '../lib/types';
 import type { Strings } from '../lib/i18n';
 import type { Store } from '../lib/store';
-import { inView } from '../lib/calc';
+import { isolated, monthSummary } from '../lib/accounts';
+import { formatPaisa, inView } from '../lib/calc';
 import { listName, pendingItems, sortLists } from '../lib/lists';
 import { monthLabel } from '../lib/months';
+import { BackupReminder } from './BackupReminder';
 import { ListForm } from './ListForm';
 
-const ICONS: Record<ListType, string> = { sauda: '🛒', simple: '📝' };
+const ICONS: Record<ListType, string> = { sauda: '🛒', simple: '📝', accounts: '📒' };
 
 export function HomePage({
   store,
@@ -29,6 +31,11 @@ export function HomePage({
   const summary = (list: AppList): string => {
     if (list.type === 'simple') return s.simpleSummary(pendingItems(list).length, list.items.length);
     const label = monthLabel(currentId, lang);
+    if (list.type === 'accounts') {
+      if (list.entries.length === 0) return s.accountsNoEntries(label);
+      const sum = monthSummary(list.entries, currentId);
+      return s.accountsSummary(label, isolated(formatPaisa(sum.expense)), isolated(formatPaisa(sum.closing)));
+    }
     const month = store.months.find((m) => m.listId === list.id && m.id === currentId);
     return month ? s.saudaSummary(label, month.items.filter((i) => inView(i, 'toBuy')).length) : s.saudaNoMonth(label);
   };
@@ -45,6 +52,7 @@ export function HomePage({
   return (
     <>
       <h1 className="page-title">{s.listsTitle}</h1>
+      <BackupReminder store={store} s={s} />
       {store.lists.length === 0 ? (
         <p className="empty">{s.listsEmpty}</p>
       ) : (

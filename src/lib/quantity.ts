@@ -49,7 +49,7 @@ export function parseQuantity(raw: string, unit: Unit): ParseResult<QtyError> {
 export type PriceError = 'invalid' | 'negative' | 'tooManyDecimals' | 'tooLarge';
 
 /** Parses an optional price. Empty input means "no price" (null), never 0. */
-export function parsePrice(raw: string): { ok: true; value: number | null } | { ok: false; error: PriceError } {
+export function parsePrice(raw: string, max = MAX_PRICE): { ok: true; value: number | null } | { ok: false; error: PriceError } {
   const s = normalizeDigits(raw).replace(/,/g, '');
   if (s === '') return { ok: true, value: null };
   if (s.startsWith('-')) return { ok: false, error: 'negative' };
@@ -59,7 +59,7 @@ export function parsePrice(raw: string): { ok: true; value: number | null } | { 
   if (decimalsOf(s.replace(/0+$/, '').replace(/\.$/, '')) > MAX_PRICE_DECIMALS) {
     return { ok: false, error: 'tooManyDecimals' };
   }
-  if (value > MAX_PRICE) return { ok: false, error: 'tooLarge' };
+  if (value > max) return { ok: false, error: 'tooLarge' };
   return { ok: true, value: roundTo(value, MAX_PRICE_DECIMALS) };
 }
 
